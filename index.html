@@ -167,22 +167,38 @@ function detect(buf,sr){
 }
 
 let ctx,an,data,running=false,raf=0,lastT=0;
-async function start(){
+let stream=null;
+function start(){
   if(running){stop();return}
+  const say=t=>{$('status').textContent=t};
+  say('Starting… (step 1: audio)');
+  if(!window.isSecureContext){say('This page must be opened over https (or from a file in Chrome) to use the microphone.');return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This browser does not offer microphone access here. On iPad, use Safari (iPadOS 14.3 or newer).');return}
+  // iPad Safari only lets audio start inside the tap itself: create and resume it before any waiting.
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const src=ctx.createMediaStreamSource(stream);
+    const AC=window.AudioContext||window.webkitAudioContext;
+    ctx=new AC();
+    ctx.resume&&ctx.resume();
+  }catch(e){say('Could not start audio ('+e.name+': '+e.message+').');return}
+  say('Asking for the microphone… (step 2)');
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+  .then(async s=>{
+    stream=s;
+    const src=ctx.createMediaStreamSource(s);
     an=ctx.createAnalyser();an.fftSize=2048;src.connect(an);
-    data=new Float32Array(an.fftSize);running=true;
+    data=new Float32Array(an.fftSize);
+    if(ctx.state!=='running'){try{await ctx.resume()}catch(e){}}
+    running=true;
     $('start').textContent='Stop listening';$('start').classList.add('on');
-    $('status').textContent='Listening… play a long, gentle note.';
+    say(ctx.state==='running'?'Listening… play a long, gentle note.':'Microphone is on, but audio is paused ('+ctx.state+'). Tap Stop, then Start again.');
     loop();
-  }catch(e){
-    $('status').textContent='No microphone access ('+e.name+'). Open this file in Chrome, allow the microphone, or see the tips in the chat.';
-  }
+  })
+  .catch(e=>{
+    try{ctx.close()}catch(_){}
+    say('No microphone access ('+e.name+'). On iPad: Settings → Apps → Safari → Microphone → Allow, then reload this page.');
+  });
 }
-function stop(){running=false;cancelAnimationFrame(raf);ctx&&ctx.close();$('start').textContent='Start listening';$('start').classList.remove('on');$('status').textContent='Stopped.';clearLive()}
+function stop(){running=false;cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;try{ctx&&ctx.close()}catch(e){}$('start').textContent='Start listening';$('start').classList.remove('on');$('status').textContent='Stopped.';clearLive()}
 function clearLive(){cells.forEach(c=>c.el.classList.remove('live'))}
 
 let smooth=0;
