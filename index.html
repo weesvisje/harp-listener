@@ -94,7 +94,7 @@ td.empty{background:transparent}
 </main>
 
 <script>
-{
+(function(){
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 // MIDI numbers for a Richter C harp (Special 20). C4 = 60.
 const blow=[60,64,67,72,76,79,84,88,91,96];
@@ -239,7 +239,7 @@ function loop(t){
 window.addEventListener('error',e=>{$('status').textContent='Page error: '+e.message+' — please tell your tutor this text.'});
 buildMap();
 $('start').addEventListener('click',start);
-}
+})();
 </script>
 </body>
 </html>
