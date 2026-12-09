@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harp Listener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet practice companion in a late-night blues club.
+   IDEA: the harp itself, seen from above, lighting up where you breathe.
+   PICTURE: big note readout + tuning needle, then a 10-hole harp map with bends.
+   COLOUR and TYPE: deep indigo stage, chrome cover plates, one warm stage-light amber for "hit".
+   LAYOUT: readout on top, harp map below, practice target + timer at the bottom. */
+:root{--bg:#141225;--panel:#1d1a35;--chrome:#c9ccd6;--ink:#eceaf6;--dim:#8d89a8;--hit:#ffb347;--blow:#7fb7ff;--draw:#ff7f9f;--ok:#7be0a5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+h1{font:700 34px/1.05 Oswald,Impact,sans-serif;margin:0 0 4px;letter-spacing:.5px}
+.sub{color:var(--dim);margin:0 0 20px}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 20px;border-radius:10px;border:0;cursor:pointer}
+#start{background:var(--hit);color:#1a1200}
+#start.on{background:#3a3560;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;margin:20px 0}
+.card{background:var(--panel);border-radius:16px;padding:20px}
+#note{font:700 clamp(64px,14vw,120px)/1 Oswald,sans-serif;text-align:center;min-height:1em}
+#where{text-align:center;font:500 22px Oswald,sans-serif;color:var(--hit);min-height:1.4em}
+#hz{text-align:center;color:var(--dim);font-size:14px}
+.meter{position:relative;height:56px;margin:16px 0 6px;border-radius:8px;background:linear-gradient(90deg,#3b2433,#2a3a33 40%,#2a3a33 60%,#3b2433)}
+.meter .mid{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--ok)}
+#needle{position:absolute;top:4px;bottom:4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--ink);left:50%;transition:left .08s linear}
+.scale{display:flex;justify-content:space-between;color:var(--dim);font-size:13px}
+.row{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--dim)}
+.bar{flex:1;height:10px;border-radius:5px;background:#2b2748;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .1s}
+#status{margin-top:12px;font-size:15px;min-height:1.5em}
+.harp{overflow-x:auto;padding:6px 0}
+table{border-collapse:separate;border-spacing:4px;margin:0 auto}
+td,th{width:58px;height:40px;text-align:center;border-radius:7px;font-size:14px}
+th{color:var(--dim);font-weight:600}
+th.hole{background:var(--chrome);color:#222;font:700 18px Oswald,sans-serif;height:34px}
+td.n{background:#25213f;cursor:pointer;border:2px solid transparent}
+td.n.b{color:var(--blow)}td.n.d{color:var(--draw)}td.n.bend{color:#c7a3ff;font-size:13px}
+td.n.live{background:var(--hit);color:#1a1200;font-weight:700}
+td.n.target{border-color:var(--ok)}
+td.empty{background:transparent}
+.legend{color:var(--dim);font-size:13px;margin-top:8px;text-align:center}
+.practice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.big{font:700 40px Oswald,sans-serif}
+.lbl{color:var(--dim);font-size:13px}
+.tips{margin-top:20px;color:var(--dim);font-size:15px}
+.tips b{color:var(--ink)}
+@media(max-width:700px){.top,.practice{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Harp Listener</h1>
+  <p class="sub">For a Hohner Special 20 in C. Play a note, and see which hole and breath it was, and how in tune it is.</p>
+  <button id="start">Start listening</button>
+  <div id="status" aria-live="polite">Click Start and allow the microphone.</div>
+
+  <div class="top">
+    <div class="card">
+      <div id="note">–</div>
+      <div id="where"></div>
+      <div id="hz"></div>
+    </div>
+    <div class="card">
+      <div class="lbl">Tuning: how far from the exact note</div>
+      <div class="meter"><div class="mid"></div><div id="needle"></div></div>
+      <div class="scale"><span>flat −50</span><span>in tune</span><span>sharp +50</span></div>
+      <div class="row">Clean single note <div class="bar"><i id="clar"></i></div></div>
+      <div class="row">Volume <div class="bar"><i id="vol"></i></div></div>
+    </div>
+  </div>
+
+  <div class="card harp">
+    <table id="map"></table>
+    <div class="legend">Blue = blow (+), pink = draw (−), purple = draw/blow bends (′ = half step down, ″ = whole step, ‴ = 1½ steps). Click a cell to set it as your practice target.</div>
+  </div>
+
+  <div class="practice">
+    <div class="card"><div class="lbl">Target</div><div class="big" id="tgt">none</div></div>
+    <div class="card"><div class="lbl">Held on target now</div><div class="big" id="hold">0.0 s</div></div>
+    <div class="card"><div class="lbl">Longest hold this session</div><div class="big" id="best">0.0 s</div></div>
+  </div>
+
+  <div class="tips">
+    <p><b>How to read it.</b> A single clean note puts the "clean single note" bar near full and lights up one or two cells (some notes, like G, sit in two places on the harp). A chord, or air leaking into a neighbouring hole, makes the bar drop and the readout flicker.</p>
+    <p><b>Bends.</b> When you bend −4, you'll see the note slide from D toward C♯ and the needle swing flat. A real bend lights up the purple cell −4′.</p>
+  </div>
+</main>
+
+<script>
+{
+const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+// MIDI numbers for a Richter C harp (Special 20). C4 = 60.
+const blow=[60,64,67,72,76,79,84,88,91,96];
+const draw=[62,67,71,74,77,81,83,86,89,93];
+// bends: hole -> list of semitones down (draw bends holes 1-6, blow bends 8-10)
+const drawBends={1:1,2:2,3:3,4:1,6:1};
+const blowBends={8:1,9:1,10:2};
+const marks=['′','″','‴'];
+const cells=[]; // {midi,label,el}
+
+function buildMap(){
+  const t=document.getElementById('map');
+  let h='';
+  // blow bends rows (top), above blow
+  for(let k=2;k>=1;k--){
+    h+='<tr><th></th>'+blow.map((m,i)=>{const hole=i+1,n=blowBends[hole]||0;
+      return n>=k?`<td class="n bend" data-m="${m-k}" data-l="+${hole}${marks[k-1]}">${nm(m-k)}</td>`:'<td class="empty"></td>'}).join('')+'</tr>';
+  }
+  h+='<tr><th>blow</th>'+blow.map((m,i)=>`<td class="n b" data-m="${m}" data-l="+${i+1}">${nm(m)}</td>`).join('')+'</tr>';
+  h+='<tr><th></th>'+blow.map((m,i)=>`<th class="hole">${i+1}</th>`).join('')+'</tr>';
+  h+='<tr><th>draw</th>'+draw.map((m,i)=>`<td class="n d" data-m="${m}" data-l="−${i+1}">${nm(m)}</td>`).join('')+'</tr>';
+  for(let k=1;k<=3;k++){
+    h+='<tr><th></th>'+draw.map((m,i)=>{const hole=i+1,n=drawBends[hole]||0;
+      return n>=k?`<td class="n bend" data-m="${m-k}" data-l="−${hole}${marks[k-1]}">${nm(m-k)}</td>`:'<td class="empty"></td>'}).join('')+'</tr>';
+  }
+  t.innerHTML=h;
+  t.querySelectorAll('td.n').forEach(el=>{
+    const c={midi:+el.dataset.m,label:el.dataset.l,el};cells.push(c);
+    el.tabIndex=0;el.title=c.label;
+    const pick=()=>setTarget(c);
+    el.addEventListener('click',pick);
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}});
+  });
+}
+function nm(m){return NAMES[m%12]+(Math.floor(m/12)-1)}
+
+let target=null,holdStart=0,best=0;
+function setTarget(c){
+  if(target)target.el.classList.remove('target');
+  if(target===c){target=null;$('tgt').textContent='none';return}
+  target=c;c.el.classList.add('target');$('tgt').textContent=c.label+'  '+nm(c.midi);holdStart=0;
+}
+const $=id=>document.getElementById(id);
+
+// Pitch detection: normalised square difference (McLeod-style)
+function detect(buf,sr){
+  const N=buf.length;let rms=0;for(let i=0;i<N;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/N);
+  const minLag=Math.floor(sr/5000),maxLag=Math.floor(sr/240);
+  const nsdf=new Float32Array(maxLag+2);
+  for(let tau=minLag;tau<=maxLag+1;tau++){
+    let ac=0,m=0;
+    for(let i=0;i+tau<N;i++){ac+=buf[i]*buf[i+tau];m+=buf[i]*buf[i]+buf[i+tau]*buf[i+tau]}
+    nsdf[tau]=m>0?2*ac/m:0;
+  }
+  // collect positive-region peaks
+  const peaks=[];let tau=minLag;
+  while(tau<maxLag&&nsdf[tau]>0)tau++; // skip initial positive region
+  while(tau<=maxLag){
+    while(tau<=maxLag&&nsdf[tau]<=0)tau++;
+    let bi=-1,bv=-1;
+    while(tau<=maxLag&&nsdf[tau]>0){if(nsdf[tau]>bv){bv=nsdf[tau];bi=tau}tau++}
+    if(bi>0)peaks.push(bi);
+  }
+  if(!peaks.length)return{rms,freq:0,clarity:0};
+  const top=Math.max(...peaks.map(p=>nsdf[p]));
+  const p=peaks.find(p=>nsdf[p]>=0.9*top);
+  const a=nsdf[p-1],b=nsdf[p],c=nsdf[p+1];
+  const shift=(a-c)/(2*(a-2*b+c))||0;
+  return{rms,freq:sr/(p+shift),clarity:b};
+}
+
+let ctx,an,data,running=false,raf=0,lastT=0;
+async function start(){
+  if(running){stop();return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const src=ctx.createMediaStreamSource(stream);
+    an=ctx.createAnalyser();an.fftSize=2048;src.connect(an);
+    data=new Float32Array(an.fftSize);running=true;
+    $('start').textContent='Stop listening';$('start').classList.add('on');
+    $('status').textContent='Listening… play a long, gentle note.';
+    loop();
+  }catch(e){
+    $('status').textContent='No microphone access ('+e.name+'). Open this file in Chrome, allow the microphone, or see the tips in the chat.';
+  }
+}
+function stop(){running=false;cancelAnimationFrame(raf);ctx&&ctx.close();$('start').textContent='Start listening';$('start').classList.remove('on');$('status').textContent='Stopped.';clearLive()}
+function clearLive(){cells.forEach(c=>c.el.classList.remove('live'))}
+
+let smooth=0;
+function loop(t){
+  raf=requestAnimationFrame(loop);
+  if(t-lastT<45)return;lastT=t;
+  an.getFloatTimeDomainData(data);
+  const r=detect(data,ctx.sampleRate);
+  $('vol').style.width=Math.min(100,r.rms*600)+'%';
+  $('clar').style.width=(r.rms>0.01?Math.max(0,(r.clarity-0.5)*200):0)+'%';
+  clearLive();
+  const now=performance.now();
+  if(r.rms<0.01||r.clarity<0.8||!r.freq){
+    $('note').textContent='–';$('where').textContent=r.rms<0.01?'':'chord or unclear note';$('hz').textContent='';
+    $('needle').style.left='50%';holdStart=0;$('hold').textContent='0.0 s';return;
+  }
+  const midiF=69+12*Math.log2(r.freq/440);
+  smooth=Math.abs(midiF-smooth)>0.7?midiF:smooth*0.6+midiF*0.4;
+  const m=Math.round(smooth),cents=Math.round((smooth-m)*100);
+  $('note').textContent=nm(m);
+  $('hz').textContent=r.freq.toFixed(1)+' Hz · '+(cents>0?'+':'')+cents+' cents';
+  $('needle').style.left=(50+cents)+'%';
+  const hits=cells.filter(c=>c.midi===m);
+  hits.forEach(c=>c.el.classList.add('live'));
+  $('where').textContent=hits.length?hits.map(c=>c.label).join('  or  '):'not on this harp';
+  if(target&&target.midi===m&&Math.abs(cents)<=35){
+    if(!holdStart)holdStart=now;
+    const s=(now-holdStart)/1000;$('hold').textContent=s.toFixed(1)+' s';
+    if(s>best){best=s;$('best').textContent=best.toFixed(1)+' s'}
+  }else{holdStart=0;$('hold').textContent='0.0 s'}
+}
+
+buildMap();
+$('start').addEventListener('click',start);
+}
+</script>
+</body>
+</html>
