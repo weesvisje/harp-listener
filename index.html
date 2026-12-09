@@ -18,6 +18,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 main{max-width:980px;margin:0 auto;padding:24px 16px 48px}
 h1{font:700 34px/1.05 Oswald,Impact,sans-serif;margin:0 0 4px;letter-spacing:.5px}
 .sub{color:var(--dim);margin:0 0 20px}
+select{font:16px Inter,sans-serif;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid #3a3560;background:var(--panel);color:var(--ink)}
 button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 20px;border-radius:10px;border:0;cursor:pointer}
 #start{background:var(--hit);color:#1a1200}
 #start.on{background:#3a3560;color:var(--ink)}
@@ -60,6 +61,13 @@ td.empty{background:transparent}
   <p class="sub">For a Hohner Special 20 in C. Play a note, and see which hole and breath it was, and how in tune it is.</p>
   <button id="start">Start listening</button>
   <div id="status" aria-live="polite">Click Start and allow the microphone.</div>
+  <div class="row"><label for="ref">Harp tuned to A =</label>
+    <select id="ref">
+      <option value="440">440 Hz (concert pitch)</option>
+      <option value="441">441 Hz</option>
+      <option value="442" selected>442 Hz (Hohner, most models)</option>
+      <option value="443">443 Hz (Seydel)</option>
+    </select></div>
 
   <div class="top">
     <div class="card">
@@ -138,6 +146,9 @@ function setTarget(c){
   target=c;c.el.classList.add('target');$('tgt').textContent=c.label+'  '+nm(c.midi);holdStart=0;
 }
 const $=id=>document.getElementById(id);
+let A4=442;
+try{const v=localStorage.getItem('harpRefA4');if(v){A4=+v;$('ref').value=v}}catch(e){}
+$('ref').addEventListener('change',()=>{A4=+$('ref').value;try{localStorage.setItem('harpRefA4',$('ref').value)}catch(e){}});
 
 // Pitch detection: normalised square difference (McLeod-style)
 function detect(buf,sr){
@@ -220,7 +231,7 @@ function loop(t){
     $('note').textContent='–';$('where').textContent=r.rms<0.01?'':'chord or unclear note';$('hz').textContent='';
     $('needle').style.left='50%';holdStart=0;$('hold').textContent='0.0 s';return;
   }
-  const midiF=69+12*Math.log2(r.freq/440);
+  const midiF=69+12*Math.log2(r.freq/A4);
   smooth=Math.abs(midiF-smooth)>0.7?midiF:smooth*0.6+midiF*0.4;
   const m=Math.round(smooth),cents=Math.round((smooth-m)*100);
   $('note').textContent=nm(m);
